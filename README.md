@@ -71,7 +71,7 @@ A ready-made automation that sends phone notifications when:
 * the fridge or a compartment is switched off
 * the fridge goes **offline** (lost power, blown fuse, out of Bluetooth range)
 * the external 12 V supply is lost (battery models)
-* the internal battery is low
+* the internal battery is low or unplugged
 
 plus optional "back to normal" messages, a choice of iPhone alert sound, and an
 optional repeat every few minutes until the problem is fixed.

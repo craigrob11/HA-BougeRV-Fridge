@@ -12,6 +12,7 @@
 
 **New**
 - **Battery connected** sensor (battery models).
+- Blueprint: optional **battery unplugged** alert (off by default).
 
 ## 1.1.0
 

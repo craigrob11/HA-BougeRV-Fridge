@@ -164,6 +164,12 @@ blueprint:
               max: 90
               step: 5
               unit_of_measurement: "%"
+        unplugged_enabled:
+          name: Alert when the internal battery is unplugged (battery models)
+          description: Needs version 1.1.1 or later of the integration.
+          default: false
+          selector:
+            boolean:
 
 mode: parallel
 max: 20
@@ -177,6 +183,7 @@ trigger_variables:
   external_enabled: !input external_enabled
   battery_enabled: !input battery_enabled
   battery_threshold: !input battery_threshold
+  unplugged_enabled: !input unplugged_enabled
 
 # Each trigger finds the fridge's entities from the chosen device. Patterns use
 # [.] rather than an escaped dot so they survive YAML and Jinja unchanged.
@@ -255,6 +262,13 @@ triggers:
       {{ battery_enabled and is_number(states(b)) and states(b) | float < battery_threshold | float }}
     for:
       minutes: 5
+  - id: battery_unplugged
+    trigger: template
+    value_template: >-
+      {% set c = device_entities(fridge) | select('match', '^binary_sensor[.].*_battery_connected$') | first | default('') %}
+      {{ unplugged_enabled and is_state(c, 'off') }}
+    for:
+      minutes: 1
 
 variables:
   fridge_name: !input fridge_name
@@ -273,6 +287,7 @@ variables:
   main_p: "{{ ents | select('match', '^binary_sensor[.].*(?<!external)_power$') | first | default('') }}"
   ext_p: "{{ ents | select('match', '^binary_sensor[.].*_external_power$') | first | default('') }}"
   batt: "{{ ents | select('match', '^sensor[.].*_battery$') | first | default('') }}"
+  batt_conn: "{{ ents | select('match', '^binary_sensor[.].*_battery_connected$') | first | default('') }}"
   side: "{{ 'Right' if trigger.id.startswith('right') else 'Left' }}"
   temp_e: "{{ right_t if trigger.id.startswith('right') else left_t }}"
   set_e: "{{ right_s if trigger.id.startswith('right') else left_s }}"
@@ -299,6 +314,9 @@ variables:
     {% elif t == 'external_lost' %}
       {{ {'title': '🔋 ' ~ fridge_name ~ ' on battery',
           'message': ('The external 12 V supply has been lost. ' ~ batt_text) | trim} }}
+    {% elif t == 'battery_unplugged' %}
+      {{ {'title': '🔌 ' ~ fridge_name ~ ' battery unplugged',
+          'message': 'The internal battery has been disconnected.'} }}
     {% else %}
       {{ {'title': '🪫 ' ~ fridge_name ~ ' battery low',
           'message': 'Internal battery is at ' ~ states(batt) ~ '%.'} }}
@@ -348,6 +366,8 @@ actions:
               {{ not is_state(left_t, 'unavailable') }}
             {% elif t == 'external_lost' %}
               {{ is_state(ext_p, 'on') }}
+            {% elif t == 'battery_unplugged' %}
+              {{ is_state(batt_conn, 'on') }}
             {% else %}
               {{ is_number(states(batt)) and states(batt) | float >= battery_threshold | float + 5 }}
             {% endif %}
@@ -397,6 +417,8 @@ actions:
           The fridge is back online.
         {% elif t == 'external_lost' %}
           External 12 V supply restored.
+        {% elif t == 'battery_unplugged' %}
+          Internal battery plugged back in.
         {% else %}
           Internal battery back to {{ states(batt) }}%.
         {% endif %}
