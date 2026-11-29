@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.3
+
+**Fixes**
+- **Battery unplugged while polling.** With the battery out, the fridge still
+  answers a normal read with its last copy of the battery data (stuck at
+  e.g. 100 %), so the battery showed as connected again once live capture was
+  off. Those copies are marked by the battery link flag (field 0x32) being
+  off, and are no longer treated as live data. Found in van testing.
+
 ## 1.1.2
 
 **Fixes**

@@ -201,7 +201,9 @@ def test_battery_data_in_same_update_wins_over_lone_0x32():
     full = next(
         f
         for f in map(p.parse_frame, FRAMES)
-        if p.F_BATTERY_SOC in f.fields() and p.F_BATTERY_FIRMWARE in f.fields()
+        if p.F_BATTERY_SOC in f.fields()
+        and p.F_BATTERY_FIRMWARE in f.fields()
+        and f.fields().get(p.F_ACK) is True
     )
     state = p.decode_state([short, full])
     assert state["battery_present"] is True and state["battery_seen"] is True
@@ -251,11 +253,33 @@ def test_no_battery_fridge_reports_no_battery():
 
 def test_battery_fridge_reports_battery_present():
     full = [
-        p.parse_frame(r) for r in FRAMES if p.F_BATTERY_SOC in p.parse_frame(r).fields()
+        p.parse_frame(r)
+        for r in FRAMES
+        if p.F_BATTERY_SOC in p.parse_frame(r).fields()
+        and p.parse_frame(r).fields().get(p.F_ACK) is not False
     ]
     assert full
     for f in full:
         assert p.decode_state([f])["battery_present"] is True
+
+
+def test_full_frame_with_link_down_is_a_stale_copy():
+    # Van test, battery unplugged, normal polling: the fridge answers with its
+    # last battery data (frozen at 100 %) but with 0x32 false.
+    stale = p.parse_frame(
+        h(
+            "55AA 0131 00A6 3201 0001 00 3302 0004 00000064 3404 0001 00"
+            " 3502 0004 00004273 3602 0004 00000000"
+            " 3700 0023 320D440D470D5B0D5B0D0000 0000410B3A0B2F0B2E0B641E00D039D0390000 0000 3000"
+            " 3800 0015 0B0000AB00000000 00AE00000000 00C800000000 00"
+            " 3900 0001 22 3A00 0002 0000 3B02 0004 00000000 3C02 0004 00000000"
+            " 3D02 0004 00000000 3E02 0004 00000000 3F02 0004 00000000"
+            " 4103 0005 302E312E38 4202 0004 00000000 C9"
+        )
+    )
+    state = p.decode_state([stale])
+    assert state.get("unplug_hint") is True
+    assert "battery_seen" not in state and "battery_present" not in state
 
 
 if __name__ == "__main__":

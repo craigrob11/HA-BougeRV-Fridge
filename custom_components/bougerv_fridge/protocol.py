@@ -346,8 +346,17 @@ def decode_state(frames: list[Frame]) -> dict[str, object]:
                 # Fridges without the battery still send this frame, all zeros.
                 out["battery_present"] = False
                 continue
-            if _HAS_BATTERY_DATA.intersection(f):
-                # Not for pushes holding only e.g. the input powers.
+            # In a full frame, 0x32 is the battery link: van tests showed it
+            # true whenever the battery is connected, and false with the
+            # battery unplugged, when the fridge still answers a read with
+            # its last copy of the battery data (frozen at e.g. 100 %).
+            link_down = f.get(F_ACK) is False
+            if link_down:
+                out["unplug_hint"] = True
+            elif _HAS_BATTERY_DATA.intersection(f):
+                # Live data: full frames with the link up, and pushes (which
+                # carry no 0x32 and stop while the battery is unplugged).
+                # Not pushes holding only e.g. the input powers.
                 out["battery_seen"] = True
                 out["battery_present"] = True
             detail = f.get(F_BATTERY_DETAIL)
