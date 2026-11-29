@@ -143,9 +143,15 @@ class BougeRVClient:
         self._frames = []
         self._got_frame.clear()
         reuse = self.live
-        client = self._live_client if reuse else await self._connect()
-        assert client is not None
+        # Collect from the moment notifications start, so a frame that arrives
+        # while connecting is part of this read rather than a lone push.
         self._in_session = True
+        try:
+            client = self._live_client if reuse else await self._connect()
+        except BaseException:
+            self._in_session = False
+            raise
+        assert client is not None
         try:
             if command is not None:
                 await self._send(client, command)
@@ -187,9 +193,8 @@ class BougeRVClient:
         if not want_battery:
             return have_settings
         have_battery = any(
-            f.cmd == CMD_TELEMETRY and (F_PORT_POWER in f.fields() or f.is_ack)
-            for f in self._frames
-        )  # a lone 0x32 frame here means the battery is unplugged
+            f.cmd == CMD_TELEMETRY and F_PORT_POWER in f.fields() for f in self._frames
+        )  # with the battery unplugged this never arrives: the poll times out
         return have_settings and have_battery
 
     def _on_notify(self, _sender: object, data: bytearray) -> None:

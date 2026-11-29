@@ -193,7 +193,7 @@ def test_lone_0x32_frame_means_battery_unplugged():
     # ble.py drops before reading).
     short = p.parse_frame(h("55AA 0131 0005 3201 0001 006A"))
     assert short.is_ack
-    assert p.decode_state([short]) == {"battery_present": False}
+    assert p.decode_state([short]) == {"unplug_hint": True}
 
 
 def test_battery_data_in_same_update_wins_over_lone_0x32():
@@ -251,9 +251,7 @@ def test_no_battery_fridge_reports_no_battery():
 
 def test_battery_fridge_reports_battery_present():
     full = [
-        p.parse_frame(r)
-        for r in FRAMES
-        if p.F_BATTERY_SOC in p.parse_frame(r).fields()
+        p.parse_frame(r) for r in FRAMES if p.F_BATTERY_SOC in p.parse_frame(r).fields()
     ]
     assert full
     for f in full:

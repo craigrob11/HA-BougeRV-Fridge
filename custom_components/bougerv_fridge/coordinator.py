@@ -27,6 +27,11 @@ from .const import (
 )
 from .protocol import Frame, ProtocolError, decode_state
 
+# Seconds without battery data before a short "no battery" frame counts as
+# the battery being unplugged. Battery data arrives every ~3 s live and with
+# every poll, and stray short frames come within ~2 s of it.
+BATTERY_UNPLUG_GRACE = 10
+
 _LOGGER = logging.getLogger(__name__)
 
 _CONNECTION_ERRORS = (BleakError, BleakNotFoundError, BougeRVNotFound, TimeoutError)
@@ -152,8 +157,18 @@ class BougeRVCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     def _merge(self, frames: list[Frame]) -> dict[str, Any]:
         update = decode_state(frames)
+        unplug_hint = update.pop("unplug_hint", False)
         if update.pop("battery_seen", False):
             self._battery_seen_at = time.monotonic()
+        elif (
+            unplug_hint
+            and self._battery_seen_at is not None
+            and time.monotonic() - self._battery_seen_at > BATTERY_UNPLUG_GRACE
+        ):
+            # Short "no battery" frames but no battery data for a while: the
+            # battery has been unplugged. (A stray short frame shortly after
+            # real data is normal and ignored.)
+            self._battery_seen_at = None
         if update.get("battery_present") is False:
             # Fridge reports no battery: battery entities go unavailable at
             # once rather than showing 0 % (which would trip low-battery alerts).

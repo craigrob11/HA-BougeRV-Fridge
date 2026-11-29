@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.2
+
+**Fixes**
+- **Battery no longer flickers to unavailable with it plugged in.** The fridge
+  also sends its short "no battery" message now and then with the battery
+  fitted, which 1.1.1 took at face value. The battery now only counts as
+  unplugged when those messages come and no battery data has arrived for
+  10 seconds. Found in van testing.
+
 ## 1.1.1
 
 **Fixes**

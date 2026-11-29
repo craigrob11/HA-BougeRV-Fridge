@@ -302,7 +302,6 @@ def decode_state(frames: list[Frame]) -> dict[str, object]:
     the result into previously known state (partial frames are normal).
     """
     out: dict[str, object] = {}
-    battery_unplugged = False
     for frame in frames:
         f = frame.fields()
         if frame.cmd == CMD_SETTINGS:
@@ -336,11 +335,12 @@ def decode_state(frames: list[Frame]) -> dict[str, object]:
                 out["firmware"] = f[F_FIRMWARE]
         elif frame.cmd == CMD_TELEMETRY:
             if frame.is_ack:
-                # Alone (no write just before it, see ble.py) this means the
-                # battery has been unplugged: van test, it repeats every few
-                # seconds until the battery goes back in.
+                # The fridge sends this short frame after writes and now and
+                # then after a read, but with the battery unplugged it is all
+                # that arrives. Only a hint: the coordinator decides, from how
+                # long it has been since real battery data (see coordinator.py).
                 if f.get(F_ACK) is False:
-                    battery_unplugged = True
+                    out["unplug_hint"] = True
                 continue
             if _no_battery(f):
                 # Fridges without the battery still send this frame, all zeros.
@@ -387,6 +387,4 @@ def decode_state(frames: list[Frame]) -> dict[str, object]:
                     out[key] = f[field]
             if isinstance(f.get(F_BATTERY_FIRMWARE), str):
                 out["battery_firmware"] = f[F_BATTERY_FIRMWARE]
-    if battery_unplugged and not out.get("battery_seen"):
-        out["battery_present"] = False
     return out
