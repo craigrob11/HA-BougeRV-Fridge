@@ -36,7 +36,8 @@ def _charging(data: dict[str, Any]) -> bool | None:
 @dataclass(frozen=True, kw_only=True)
 class BougeRVBinaryDescription(BinarySensorEntityDescription):
     value_fn: Callable[[dict[str, Any]], bool | None]
-    battery: bool = False
+    battery: bool = False  # only created when the battery option is ticked
+    always_available: bool = False  # stays available with the battery unplugged
 
 
 BINARY_SENSORS: tuple[BougeRVBinaryDescription, ...] = (
@@ -72,6 +73,15 @@ BINARY_SENSORS: tuple[BougeRVBinaryDescription, ...] = (
         entity_category=EntityCategory.DIAGNOSTIC,
         value_fn=lambda d: d.get("external_power"),
         battery=True,
+        always_available=True,  # a settings field, valid with the battery out
+    ),
+    BougeRVBinaryDescription(
+        key="battery_connected",
+        translation_key="battery_connected",
+        device_class=BinarySensorDeviceClass.CONNECTIVITY,
+        value_fn=lambda d: d.get("battery_connected"),
+        battery=True,
+        always_available=True,
     ),
     BougeRVBinaryDescription(
         key="charging",
@@ -102,7 +112,7 @@ class BougeRVBinarySensor(BougeRVEntity, BinarySensorEntity):
     def __init__(self, coordinator, description: BougeRVBinaryDescription) -> None:
         super().__init__(coordinator, description.key)
         self.entity_description = description
-        self.battery_entity = description.battery
+        self.battery_entity = description.battery and not description.always_available
 
     @property
     def is_on(self) -> bool | None:

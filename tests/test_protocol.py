@@ -187,10 +187,32 @@ def test_compartment_states_seen():
     assert masks == {1, 2, 3}
 
 
-def test_ack_ignored():
-    ack = p.parse_frame(h("55AA 0131 0005 3201 0001 006A"))
-    assert ack.is_ack
-    assert p.decode_state([ack]) == {}
+def test_lone_0x32_frame_means_battery_unplugged():
+    # Van test: with the battery pulled out the fridge sends only this short
+    # frame every few seconds (the same frame is also the write ack, which
+    # ble.py drops before reading).
+    short = p.parse_frame(h("55AA 0131 0005 3201 0001 006A"))
+    assert short.is_ack
+    assert p.decode_state([short]) == {"battery_present": False}
+
+
+def test_battery_data_in_same_update_wins_over_lone_0x32():
+    short = p.parse_frame(h("55AA 0131 0005 3201 0001 006A"))
+    full = next(
+        f
+        for f in map(p.parse_frame, FRAMES)
+        if p.F_BATTERY_SOC in f.fields() and p.F_BATTERY_FIRMWARE in f.fields()
+    )
+    state = p.decode_state([short, full])
+    assert state["battery_present"] is True and state["battery_seen"] is True
+
+
+def test_input_only_push_does_not_count_as_battery_seen():
+    body = p.build_record(0x3F, p.TYPE_INT32, (3).to_bytes(4, "big")) + p.build_record(
+        0x42, p.TYPE_INT32, (3).to_bytes(4, "big")
+    )
+    state = p.decode_state([p.parse_frame(p.build_frame(p.CMD_TELEMETRY, body))])
+    assert "battery_seen" not in state and state["dc_input"] == 3
 
 
 def test_assembler_handles_split_and_joined_notifications():
@@ -231,7 +253,7 @@ def test_battery_fridge_reports_battery_present():
     full = [
         p.parse_frame(r)
         for r in FRAMES
-        if p.parse_frame(r).fields().get(p.F_PORT_POWER) is not None
+        if p.F_BATTERY_SOC in p.parse_frame(r).fields()
     ]
     assert full
     for f in full:

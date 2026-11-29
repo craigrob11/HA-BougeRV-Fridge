@@ -38,6 +38,7 @@ BATTERY_KEYS = (
     "input_3c",
     "input_3d",
     "solar_input",
+    "battery_connected",
     "usb_output",
     "input_3e",
     "pack_voltage",

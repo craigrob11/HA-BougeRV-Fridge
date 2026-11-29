@@ -150,6 +150,9 @@ class BougeRVClient:
             if command is not None:
                 await self._send(client, command)
                 await asyncio.sleep(WRITE_SETTLE)
+                # Drop the write acknowledgement: on its own it would read as
+                # "battery unplugged" (the fridge uses the same short frame).
+                self._frames = [f for f in self._frames if not f.is_ack]
             await self._send(client, read_request())
             await self._wait_for_reply(want_battery)
         finally:
@@ -184,8 +187,9 @@ class BougeRVClient:
         if not want_battery:
             return have_settings
         have_battery = any(
-            f.cmd == CMD_TELEMETRY and F_PORT_POWER in f.fields() for f in self._frames
-        )
+            f.cmd == CMD_TELEMETRY and (F_PORT_POWER in f.fields() or f.is_ack)
+            for f in self._frames
+        )  # a lone 0x32 frame here means the battery is unplugged
         return have_settings and have_battery
 
     def _on_notify(self, _sender: object, data: bytearray) -> None:

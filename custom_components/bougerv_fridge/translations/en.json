@@ -58,6 +58,9 @@
       },
       "external_power": {
         "name": "External power"
+      },
+      "battery_connected": {
+        "name": "Battery connected"
       }
     },
     "number": {

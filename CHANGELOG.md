@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.1.1
+
+**Fixes**
+- **Battery unplugged is now detected.** With the battery taken out, the
+  battery sensors kept showing the last reading (e.g. 100 %). The fridge
+  signals an unplugged battery with a short frame that was being ignored as a
+  write acknowledgement; battery sensors now go unavailable straight away and
+  come back when it is plugged in again. Found in van testing.
+- External power stays available while the battery is unplugged.
+
+**New**
+- **Battery connected** sensor (battery models).
+
 ## 1.1.0
 
 Everything below was confirmed on a CRD2 2.0 with the battery, in the van.

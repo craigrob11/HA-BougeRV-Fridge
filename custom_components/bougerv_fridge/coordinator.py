@@ -159,4 +159,6 @@ class BougeRVCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # once rather than showing 0 % (which would trip low-battery alerts).
             self._battery_seen_at = None
         self._state.update(update)
+        if self.has_battery:
+            self._state["battery_connected"] = self.battery_available
         return dict(self._state)

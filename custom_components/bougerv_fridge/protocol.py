@@ -8,8 +8,9 @@ Frame layout (both directions)::
 
 * ``CMD`` 0x20  app -> fridge  "read everything" request (empty body)
 * ``CMD`` 0x21  fridge settings/state (fridge -> app) and settings writes (app -> fridge)
-* ``CMD`` 0x31  battery/power telemetry (fridge -> app); a 1-field 0x31 frame
-                (field 0x32) is the acknowledgement sent after every write
+* ``CMD`` 0x31  battery/power telemetry (fridge -> app). A short 0x31 frame
+                holding only field 0x32 = false is sent after a write, and
+                every few seconds while the battery is unplugged
 * ``CHECKSUM``  sum of every preceding byte, low 8 bits
 
 ``BODY`` is a list of records::
@@ -61,7 +62,7 @@ F_FIRMWARE = 0x10  # text, fridge firmware e.g. "1.0.2"
 F_INPUT_VOLTAGE = 0x16  # int32, volts x10
 
 # --- Battery / power telemetry fields (CMD 0x31) ---------------------------
-F_ACK = 0x32
+F_ACK = 0x32  # bool; alone and false = write ack, or battery unplugged
 F_BATTERY_SOC = 0x33  # int32, percent
 F_PACK_VOLTAGE = 0x35  # int32, millivolts (= sum of the 5 cell voltages)
 F_BATTERY_CURRENT = (
@@ -276,13 +277,20 @@ def decode_battery_detail(block: bytes) -> dict[str, object]:
     return out
 
 
+# Fields that only come from a connected battery.
+_HAS_BATTERY_DATA = frozenset(
+    {F_BATTERY_SOC, F_PACK_VOLTAGE, F_BATTERY_DETAIL, F_BATTERY_FIRMWARE}
+)
+
+
 def _no_battery(f: dict[int, object]) -> bool:
     """True for the zero-filled telemetry frame a fridge without a battery sends.
 
     Seen from a CRD2 2.0 with no battery: battery firmware (0x41) is an empty
     string and the cell block (0x37) is empty. With a battery fitted the
     firmware is e.g. "0.1.8" and the cell block is 35 bytes. Field 0x32 is NOT
-    a reliable indicator (it is sometimes false with a battery fitted).
+    a reliable indicator in full frames (it is sometimes false with a battery
+    fitted); only a short frame holding 0x32 alone means "unplugged".
     """
     return f.get(F_BATTERY_FIRMWARE) == "" or f.get(F_BATTERY_DETAIL) == b""
 
@@ -294,9 +302,8 @@ def decode_state(frames: list[Frame]) -> dict[str, object]:
     the result into previously known state (partial frames are normal).
     """
     out: dict[str, object] = {}
+    battery_unplugged = False
     for frame in frames:
-        if frame.is_ack:
-            continue
         f = frame.fields()
         if frame.cmd == CMD_SETTINGS:
             if F_MAIN_POWER in f:
@@ -328,12 +335,21 @@ def decode_state(frames: list[Frame]) -> dict[str, object]:
             if isinstance(f.get(F_FIRMWARE), str):
                 out["firmware"] = f[F_FIRMWARE]
         elif frame.cmd == CMD_TELEMETRY:
+            if frame.is_ack:
+                # Alone (no write just before it, see ble.py) this means the
+                # battery has been unplugged: van test, it repeats every few
+                # seconds until the battery goes back in.
+                if f.get(F_ACK) is False:
+                    battery_unplugged = True
+                continue
             if _no_battery(f):
                 # Fridges without the battery still send this frame, all zeros.
                 out["battery_present"] = False
                 continue
-            out["battery_seen"] = True
-            out["battery_present"] = True
+            if _HAS_BATTERY_DATA.intersection(f):
+                # Not for pushes holding only e.g. the input powers.
+                out["battery_seen"] = True
+                out["battery_present"] = True
             detail = f.get(F_BATTERY_DETAIL)
             if isinstance(detail, bytes):
                 d = decode_battery_detail(detail)
@@ -371,4 +387,6 @@ def decode_state(frames: list[Frame]) -> dict[str, object]:
                     out[key] = f[field]
             if isinstance(f.get(F_BATTERY_FIRMWARE), str):
                 out["battery_firmware"] = f[F_BATTERY_FIRMWARE]
+    if battery_unplugged and not out.get("battery_seen"):
+        out["battery_present"] = False
     return out
