@@ -28,6 +28,10 @@ POLL_TIMEOUT = 4.0
 WRITE_SETTLE = 0.5
 # Battery entities go unavailable if no battery telemetry for this many polls.
 BATTERY_STALE_POLLS = 3
+# Missed reads in a row that keep the last values before going unavailable.
+# Bluetooth drops the odd read, especially at a weak signal; 2 at the default
+# 30 s interval means unavailable after about 90 s of no contact.
+MISSED_READS_TOLERATED = 2
 
 # Recent raw frames, markers and notes kept for the diagnostics download.
 RAW_HISTORY = 2000

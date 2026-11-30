@@ -24,6 +24,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     DOMAIN,
     LIVE_CAPTURE_LIMIT,
+    MISSED_READS_TOLERATED,
 )
 from .protocol import Frame, ProtocolError, decode_state
 
@@ -63,6 +64,7 @@ class BougeRVCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.test_tools: bool = entry.options.get(CONF_TEST_TOOLS, False)
         self._state: dict[str, Any] = {}
         self._battery_seen_at: float | None = None
+        self._missed_reads = 0
         self._live_timer: CALLBACK_TYPE | None = None
         self.marker_count = 0
         client.on_pushed_frames = self._on_pushed_frames
@@ -147,12 +149,26 @@ class BougeRVCoordinator(DataUpdateCoordinator[dict[str, Any]]):
     async def _async_update_data(self) -> dict[str, Any]:
         try:
             frames = await self.client.read(self.has_battery)
-        except _CONNECTION_ERRORS as err:
-            raise UpdateFailed(f"Could not reach the fridge: {err}") from err
-        except ProtocolError as err:  # should not happen; assembler drops bad frames
-            raise UpdateFailed(f"Unexpected data from the fridge: {err}") from err
-        if not frames:
-            raise UpdateFailed("The fridge did not reply")
+            if not frames:
+                raise UpdateFailed("The fridge did not reply")
+        except (*_CONNECTION_ERRORS, ProtocolError, UpdateFailed) as err:
+            self._missed_reads += 1
+            message = (
+                str(err)
+                if isinstance(err, UpdateFailed)
+                else f"Could not reach the fridge: {err}"
+            )
+            if self._missed_reads <= MISSED_READS_TOLERATED and self._state:
+                # Keep showing the last values through a dropped read or two.
+                _LOGGER.debug(
+                    "%s (missed read %s of %s tolerated)",
+                    message,
+                    self._missed_reads,
+                    MISSED_READS_TOLERATED,
+                )
+                return dict(self._state)
+            raise UpdateFailed(message) from err
+        self._missed_reads = 0
         return self._merge(frames)
 
     def _merge(self, frames: list[Frame]) -> dict[str, Any]:

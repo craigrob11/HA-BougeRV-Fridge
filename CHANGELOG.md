@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.4
+
+**Improved**
+- **Rides through the odd missed Bluetooth read.** One dropped read used to
+  mark every fridge entity unavailable for 30 seconds (and log an error),
+  which happens several times a day with a weak signal and can upset
+  automations. The last values are now kept through up to two missed reads
+  in a row; the fridge only shows unavailable after about 90 seconds without
+  contact.
+
 ## 1.1.3
 
 **Fixes**
