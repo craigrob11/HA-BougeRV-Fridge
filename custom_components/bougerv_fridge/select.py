@@ -76,4 +76,7 @@ class BougeRVSelect(BougeRVEntity, SelectEntity):
         return (self.coordinator.data or {}).get(self.entity_description.state_key)
 
     async def async_select_option(self, option: str) -> None:
-        await self.coordinator.async_send(self.entity_description.command_fn(option))
+        await self.coordinator.async_send(
+            self.entity_description.command_fn(option),
+            {self.entity_description.state_key: option},
+        )

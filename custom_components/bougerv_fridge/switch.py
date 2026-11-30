@@ -45,10 +45,10 @@ class MainPowerSwitch(BougeRVEntity, SwitchEntity):
         return (self.coordinator.data or {}).get("main_power")
 
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.async_send(cmd_main_power(True))
+        await self.coordinator.async_send(cmd_main_power(True), {"main_power": True})
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        await self.coordinator.async_send(cmd_main_power(False))
+        await self.coordinator.async_send(cmd_main_power(False), {"main_power": False})
 
 
 class CompartmentSwitch(BougeRVEntity, SwitchEntity):
@@ -74,8 +74,17 @@ class CompartmentSwitch(BougeRVEntity, SwitchEntity):
     def is_on(self) -> bool | None:
         return (self.coordinator.data or {}).get(self._state_key)
 
+    def _expect(self, on: bool, mask: int | None) -> dict[str, Any]:
+        expect: dict[str, Any] = {self._state_key: on}
+        if mask is not None:
+            expect["compartments"] = (mask | self._bit) if on else (mask & ~self._bit)
+        return expect
+
     async def async_turn_on(self, **kwargs: Any) -> None:
-        await self.coordinator.async_send(cmd_compartment(self._right, True))
+        mask = (self.coordinator.data or {}).get("compartments")
+        await self.coordinator.async_send(
+            cmd_compartment(self._right, True), self._expect(True, mask)
+        )
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         mask = (self.coordinator.data or {}).get("compartments")
@@ -87,7 +96,9 @@ class CompartmentSwitch(BougeRVEntity, SwitchEntity):
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="both_compartments_off"
             )
-        await self.coordinator.async_send(cmd_compartment(self._right, False))
+        await self.coordinator.async_send(
+            cmd_compartment(self._right, False), self._expect(False, mask)
+        )
 
 
 class LiveCaptureSwitch(BougeRVEntity, SwitchEntity):

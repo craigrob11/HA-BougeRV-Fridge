@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.5
+
+**Improved**
+- **Controls respond instantly.** Setpoints, Power, the compartment switches
+  and the selects now show the new value as soon as you change it, instead of
+  waiting a second or two for the fridge to confirm over Bluetooth. Two quick
+  taps on a setpoint now move it 2°. If the fridge doesn't confirm within
+  10 seconds (or the command fails), the fridge's own value is shown again.
+
+**Fixes**
+- **Test command** shows its own name instead of the device's.
+
 ## 1.1.4
 
 **Improved**

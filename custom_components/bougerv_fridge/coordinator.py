@@ -33,6 +33,10 @@ from .protocol import Frame, ProtocolError, decode_state
 # every poll, and stray short frames come within ~2 s of it.
 BATTERY_UNPLUG_GRACE = 10
 
+# Seconds a value set from Home Assistant is shown before the fridge confirms
+# it; after that the fridge's own value stands (e.g. if it refused it).
+PENDING_HOLD = 10
+
 _LOGGER = logging.getLogger(__name__)
 
 _CONNECTION_ERRORS = (BleakError, BleakNotFoundError, BougeRVNotFound, TimeoutError)
@@ -65,6 +69,8 @@ class BougeRVCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._state: dict[str, Any] = {}
         self._battery_seen_at: float | None = None
         self._missed_reads = 0
+        # Values shown ahead of the fridge confirming them: key -> (value, until).
+        self._pending: dict[str, tuple[Any, float]] = {}
         self._live_timer: CALLBACK_TYPE | None = None
         self.marker_count = 0
         client.on_pushed_frames = self._on_pushed_frames
@@ -79,11 +85,32 @@ class BougeRVCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         stale_after = BATTERY_STALE_POLLS * self.update_interval.total_seconds()
         return time.monotonic() - self._battery_seen_at < stale_after
 
-    async def async_send(self, payload: bytes) -> None:
-        """Send a command and refresh state from the fridge's reply."""
+    async def async_send(
+        self, payload: bytes, expect: dict[str, Any] | None = None
+    ) -> None:
+        """Send a command and refresh state from the fridge's reply.
+
+        ``expect`` is the state the command should produce. It is shown at
+        once (a Bluetooth round trip takes a second or two, and a second tap
+        must start from the new value), and held until the fridge reports it
+        or PENDING_HOLD seconds pass, after which the fridge's value stands.
+        """
+        previous: dict[str, Any] = {}
+        if expect:
+            hold_until = time.monotonic() + PENDING_HOLD
+            for key, value in expect.items():
+                previous[key] = self._state.get(key)
+                self._pending[key] = (value, hold_until)
+            self._state.update(expect)
+            self.async_set_updated_data(dict(self._state))
         try:
             frames = await self.client.write(payload, self.has_battery)
         except _CONNECTION_ERRORS as err:
+            for key, value in previous.items():
+                self._pending.pop(key, None)
+                self._state[key] = value
+            if previous:
+                self.async_set_updated_data(dict(self._state))
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
                 translation_key="command_failed",
@@ -190,6 +217,12 @@ class BougeRVCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             # once rather than showing 0 % (which would trip low-battery alerts).
             self._battery_seen_at = None
         self._state.update(update)
+        now = time.monotonic()
+        for key, (value, hold_until) in list(self._pending.items()):
+            if update.get(key) == value or now > hold_until:
+                del self._pending[key]  # confirmed, or the fridge's value stands
+            else:
+                self._state[key] = value  # reply to an earlier command; keep ours
         if self.has_battery:
             self._state["battery_connected"] = self.battery_available
         return dict(self._state)

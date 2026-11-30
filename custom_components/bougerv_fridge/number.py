@@ -60,4 +60,6 @@ class SetpointNumber(BougeRVEntity, NumberEntity):
     async def async_set_native_value(self, value: float) -> None:
         low, high = SETPOINT_LIMITS[self._unit]
         target = max(low, min(high, round(value)))
-        await self.coordinator.async_send(cmd_setpoint(self._right, target))
+        await self.coordinator.async_send(
+            cmd_setpoint(self._right, target), {self._key: target}
+        )

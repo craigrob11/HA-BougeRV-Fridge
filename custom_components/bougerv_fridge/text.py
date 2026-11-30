@@ -51,6 +51,9 @@ class TestCommand(BougeRVEntity, TextEntity):
     """
 
     _attr_translation_key = "test_command"
+    # Explicit name as well: on some installs the translated name did not
+    # apply and the entity showed as the device itself.
+    _attr_name = "Test command"
     _attr_entity_category = EntityCategory.CONFIG
     _attr_native_max = 20
 
