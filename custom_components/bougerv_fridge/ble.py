@@ -20,6 +20,7 @@ from collections.abc import Callable
 
 from bleak import BleakClient
 from bleak.backends.device import BLEDevice
+from bleak.exc import BleakError
 from bleak_retry_connector import BleakClientWithServiceCache, establish_connection
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
@@ -146,6 +147,17 @@ class BougeRVClient:
         except Exception:  # includes TimeoutError
             _LOGGER.debug("%s: error while disconnecting", self.address, exc_info=True)
 
+    async def _clear_cache(self, client: BleakClient) -> None:
+        clear = getattr(client, "clear_cache", None)
+        if clear is None:
+            return
+        try:
+            await asyncio.wait_for(clear(), GATT_TIMEOUT)
+        except Exception:
+            _LOGGER.debug(
+                "%s: could not clear service cache", self.address, exc_info=True
+            )
+
     async def _send(self, client: BleakClient, payload: bytes) -> None:
         self.history.append((time.time(), "tx", payload.hex(" ").upper()))
         _LOGGER.debug("%s TX %s", self.address, payload.hex(" ").upper())
@@ -175,6 +187,13 @@ class BougeRVClient:
                 self._frames = [f for f in self._frames if not f.is_ack]
             await self._send(client, read_request())
             await self._wait_for_reply(want_battery)
+        except BleakError:
+            if not reuse:
+                # A link that drops straight after connecting can be a stale
+                # copy of the fridge's Bluetooth layout (e.g. after an update):
+                # forget it so the next attempt reads it afresh.
+                await self._clear_cache(client)
+            raise
         finally:
             self._in_session = False
             if not reuse:

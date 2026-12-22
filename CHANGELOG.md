@@ -11,6 +11,8 @@
 - **Never holds up Home Assistant's start-up.** If the fridge doesn't answer
   within 20 seconds at start-up, setup carries on with the fridge shown as
   unavailable, and it connects on its own as soon as the fridge answers.
+- If the link drops straight after connecting, the saved copy of the
+  fridge's Bluetooth layout is cleared so the next attempt starts fresh.
 
 ## 1.1.5
 
