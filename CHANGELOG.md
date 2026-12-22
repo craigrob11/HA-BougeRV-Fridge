@@ -8,6 +8,9 @@
   disconnect could hang forever, holding up Home Assistant's start-up until it
   gave up and left the integration stuck. Every Bluetooth step now has a time
   limit, so a failed attempt is simply retried.
+- **Never holds up Home Assistant's start-up.** If the fridge doesn't answer
+  within 20 seconds at start-up, setup carries on with the fridge shown as
+  unavailable, and it connects on its own as soon as the fridge answers.
 
 ## 1.1.5
 

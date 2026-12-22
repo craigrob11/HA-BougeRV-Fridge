@@ -30,6 +30,10 @@ WRITE_SETTLE = 0.5
 # the link drops mid-way, which once stalled Home Assistant's start-up).
 GATT_TIMEOUT = 5.0
 DISCONNECT_TIMEOUT = 5.0
+# How long start-up waits for the first reading. If the fridge hasn't
+# answered by then, setup carries on (entities unavailable) and the normal
+# polling keeps trying, rather than holding up Home Assistant's start-up.
+FIRST_READ_TIMEOUT = 20.0
 # Battery entities go unavailable if no battery telemetry for this many polls.
 BATTERY_STALE_POLLS = 3
 # Missed reads in a row that keep the last values before going unavailable.

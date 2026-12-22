@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
 
 from homeassistant.components import bluetooth
@@ -12,7 +13,7 @@ from homeassistant.exceptions import ConfigEntryNotReady, HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
 from .ble import BougeRVClient
-from .const import CONF_INITIAL_UNIT, DOMAIN, TEST_TOOL_KEYS
+from .const import CONF_INITIAL_UNIT, DOMAIN, FIRST_READ_TIMEOUT, TEST_TOOL_KEYS
 from .coordinator import BougeRVCoordinator
 from .protocol import cmd_unit
 
@@ -68,8 +69,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: BougeRVConfigEntry) -> b
         )
 
     coordinator = BougeRVCoordinator(hass, entry, BougeRVClient(hass, address))
-    await coordinator.async_config_entry_first_refresh()
     entry.runtime_data = coordinator
+    # Don't let a slow or failed first Bluetooth read hold up (or break)
+    # Home Assistant's start-up: carry on and let normal polling retry.
+    try:
+        async with asyncio.timeout(FIRST_READ_TIMEOUT):
+            await coordinator.async_refresh()
+    except TimeoutError:
+        _LOGGER.warning(
+            "BougeRV %s did not answer within %.0f s; will keep trying",
+            address,
+            FIRST_READ_TIMEOUT,
+        )
 
     if not coordinator.has_battery:
         _remove_entities(hass, entry, address, BATTERY_KEYS)
@@ -103,8 +114,8 @@ async def _apply_initial_unit(
     from the entry data does not trigger a reload.
     """
     unit = entry.data.get(CONF_INITIAL_UNIT)
-    if unit is None:
-        return
+    if unit is None or not coordinator.data:
+        return  # nothing to do, or no contact yet: try again next start-up
     if (coordinator.data or {}).get("unit") != unit:
         try:
             await coordinator.async_send(cmd_unit(unit))
