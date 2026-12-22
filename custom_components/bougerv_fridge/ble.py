@@ -24,7 +24,14 @@ from bleak_retry_connector import BleakClientWithServiceCache, establish_connect
 from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 
-from .const import DATA_CHAR_UUID, POLL_TIMEOUT, RAW_HISTORY, WRITE_SETTLE
+from .const import (
+    DATA_CHAR_UUID,
+    DISCONNECT_TIMEOUT,
+    GATT_TIMEOUT,
+    POLL_TIMEOUT,
+    RAW_HISTORY,
+    WRITE_SETTLE,
+)
 from .protocol import (
     CMD_SETTINGS,
     CMD_TELEMETRY,
@@ -122,22 +129,29 @@ class BougeRVClient:
             max_attempts=3,
         )
         try:
-            await client.start_notify(DATA_CHAR_UUID, self._on_notify)
+            await asyncio.wait_for(
+                client.start_notify(DATA_CHAR_UUID, self._on_notify), GATT_TIMEOUT
+            )
         except Exception:
             await self._disconnect(client)
             raise
         return client
 
     async def _disconnect(self, client: BleakClient) -> None:
+        # Never let a disconnect hang: with the link already gone, BlueZ has
+        # been seen not to answer at all, which blocked Home Assistant's
+        # start-up until it timed out and left the integration "Initialising".
         try:
-            await client.disconnect()
-        except Exception:
+            await asyncio.wait_for(client.disconnect(), DISCONNECT_TIMEOUT)
+        except Exception:  # includes TimeoutError
             _LOGGER.debug("%s: error while disconnecting", self.address, exc_info=True)
 
     async def _send(self, client: BleakClient, payload: bytes) -> None:
         self.history.append((time.time(), "tx", payload.hex(" ").upper()))
         _LOGGER.debug("%s TX %s", self.address, payload.hex(" ").upper())
-        await client.write_gatt_char(DATA_CHAR_UUID, payload, response=True)
+        await asyncio.wait_for(
+            client.write_gatt_char(DATA_CHAR_UUID, payload, response=True), GATT_TIMEOUT
+        )
 
     async def _session(self, command: bytes | None, want_battery: bool) -> list[Frame]:
         self._frames = []

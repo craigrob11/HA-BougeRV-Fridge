@@ -26,6 +26,10 @@ MAX_SCAN_INTERVAL = 600
 POLL_TIMEOUT = 4.0
 # After a write, wait this long for the acknowledgement before re-reading.
 WRITE_SETTLE = 0.5
+# Bluetooth calls that must not hang (BlueZ can leave a call unanswered when
+# the link drops mid-way, which once stalled Home Assistant's start-up).
+GATT_TIMEOUT = 5.0
+DISCONNECT_TIMEOUT = 5.0
 # Battery entities go unavailable if no battery telemetry for this many polls.
 BATTERY_STALE_POLLS = 3
 # Missed reads in a row that keep the last values before going unavailable.

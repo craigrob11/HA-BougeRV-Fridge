@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.6
+
+**Fixes**
+- **Stuck on "Initialising" after a restart.** If the Bluetooth link dropped
+  while connecting (for example because the BougeRV app was connected), the
+  disconnect could hang forever, holding up Home Assistant's start-up until it
+  gave up and left the integration stuck. Every Bluetooth step now has a time
+  limit, so a failed attempt is simply retried.
+
 ## 1.1.5
 
 **Improved**
